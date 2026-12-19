@@ -1,0 +1,8 @@
+# Wi-Fi credentials
+wifi.txt
+
+# PlatformIO
+.pio/
+
+# Visual Studio Code
+.vscode/
