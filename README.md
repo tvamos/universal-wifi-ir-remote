@@ -52,7 +52,7 @@ Do not connect a high-current LED directly to a GPIO.
 
 | Function | Pico W GPIO |
 |---|---:|
-| IR LED output | 22 | active LOW |
+| IR LED output | 22, active LOW |
 | Physical button | 17, active LOW |
 
 Connect the physical button between GPIO 17 and GND. The pin has its internal
