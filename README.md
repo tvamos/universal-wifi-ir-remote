@@ -75,15 +75,16 @@ The firmware is built with PlatformIO. The configuration in
 `PicoW-Uni-IR-Remote/platformio.ini` targets the Earle Philhower Raspberry Pi
 Pico Arduino core and uses the IRremote library.
 
-Version releases will include prebuilt `firmware.uf2` and `littlefs.uf2` images.
-The raw `littlefs.bin` is also available for use with picotool. GitHub provides
-source archives for each release on the
+The repository ZIP includes prebuilt `firmware.uf2` and `littlefs.uf2` files at
+its top level. Version releases also provide these files and the raw
+`littlefs.bin` for use with picotool. GitHub provides source archives for each
+release on the
 [Releases](https://github.com/tvamos/universal-wifi-ir-remote/releases) page.
 
 ### Flash a release without VS Code
 
-Download `firmware.uf2` and `littlefs.uf2` from the same release. No extra
-flashing software is needed.
+Download the repository ZIP or `firmware.uf2` and `littlefs.uf2` from the same
+release. No extra flashing software is needed.
 
 1. Hold the Pico W's **BOOTSEL** button while connecting it to your computer
    over USB, then release the button.

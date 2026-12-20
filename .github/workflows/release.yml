@@ -34,6 +34,19 @@ jobs:
           pio pkg exec --package tool-picotool-rp2040-earlephilhower \
             --call "picotool uf2 convert PicoW-Uni-IR-Remote/.pio/build/picow/littlefs.bin PicoW-Uni-IR-Remote/.pio/build/picow/littlefs.uf2 --offset 0x1017f000"
 
+      - name: Update UF2 files in the main branch archive
+        run: |
+          cp PicoW-Uni-IR-Remote/.pio/build/picow/firmware.uf2 firmware.uf2
+          cp PicoW-Uni-IR-Remote/.pio/build/picow/littlefs.uf2 littlefs.uf2
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add firmware.uf2 littlefs.uf2
+          if ! git diff --cached --quiet; then
+            git commit -m "Update prebuilt UF2 files for $GITHUB_REF_NAME" \
+              -m "Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>"
+            git push origin HEAD:main
+          fi
+
       - name: Publish firmware and filesystem
         env:
           GH_TOKEN: ${{ github.token }}
