@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="hu">
+<html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>RX-SL80 · Pico W IR</title>
@@ -42,22 +42,22 @@ dialog{max-height:92dvh}
   <div id="info"><strong>YAMAHA RX-SL80</strong>
     <output id="message" aria-live="polite"></output>
   </div>
-  <button id="edit">Beállítások</button>
+  <button id="edit">Settings</button>
 </header>
 <div id="keys"></div>
 </main>
 <dialog id="settings">
 <form id="config">
-<strong>Gomb beállítása</strong>
-<label>Gomb<select id="slot"></select></label>
-<label>Felirat<input id="caption" required maxlength="24"></label>
-<label>Protokoll<select id="protocol"></select></label>
-<label>HEX-kód (MSB, 0x nélkül)<input id="hex" required maxlength="12" pattern="[0-9a-fA-F]{1,16}" placeholder="Nincs beállítva"></label>
-<label>Bithossz<select id="bits"></select></label>
+<strong>Button Settings</strong>
+<label>Button<select id="slot"></select></label>
+<label>Label<input id="caption" required maxlength="24"></label>
+<label>Protocol<select id="protocol"></select></label>
+<label>HEX code (MSB, without 0x)<input id="hex" required maxlength="12" pattern="[0-9a-fA-F]{1,16}" placeholder="Not set"></label>
+<label>Bit length<select id="bits"></select></label>
 <div id="warning" role="alert"></div>
-<button type="button" id="restore">Gyári Yamaha-beállítás betöltése</button>
-<button type="submit">Mentés a böngészőben</button>
-<button type="button" id="cancel">Mégse</button>
+<button type="button" id="restore">Load factory Yamaha settings</button>
+<button type="submit">Save in browser</button>
+<button type="button" id="cancel">Cancel</button>
 </form>
 </dialog>
 <script>
@@ -102,8 +102,8 @@ function notify(text){
   timer = setTimeout(()=> $('message').textContent='',1800);
 }
 async function send(key) {
-  if (location.protocol === 'file:') return notify('Előnézet · ' + key.name);
-  if (!key.hex) return notify('Még nincs beállított IR-kód.');
+  if (location.protocol === 'file:') return notify('Preview · ' + key.name);
+  if (!key.hex) return notify('No IR code configured.');
 
   const body = new URLSearchParams({
     protocol: key.protocol,
@@ -116,11 +116,11 @@ async function send(key) {
       method: 'POST', body, redirect: 'error'
     });
     if (response.ok && await response.text() === 'OK')
-      notify(key.name + ' · IR elküldve');
+      notify(key.name + ' · IR sent');
     else
-      notify('Hibás IR-beállítás');
+      notify('Invalid IR setting');
   } catch {
-    notify('Sikertelen küldés');
+    notify('Send failed');
   }
 }
 function render(){
@@ -163,15 +163,15 @@ $('config').onsubmit=event=>{
   if (!key.name || !(value < 2**key.bits) ||
       (key.protocol==='RC5' && value<0x2000) ||
       (key.protocol==='RC6' && value>=0x20000)) {
-    $('warning').textContent='Ellenőrizd a feliratot és a kódot. RC5: startbittel, RC6: mode 0.';
+    $('warning').textContent='Check the label and code. RC5: start bit required, RC6: mode 0.';
     return;
   }
   keys[i]=key;
   $('settings').close();
   render();
   $('slot').value=i;
-  try {localStorage.setItem(storageKey,JSON.stringify(keys));notify('Mentve a böngészőben');}
-  catch {notify('Csak ideiglenes mentés');}
+  try {localStorage.setItem(storageKey,JSON.stringify(keys));notify('Saved in browser');}
+  catch {notify('Temporary save only');}
 };
 render();
 </script>

@@ -24,94 +24,96 @@ This project started with a simple idea: controlling an old Yamaha AV receiver
 from a smartphone, using a microcontroller, an infrared LED, a resistor,
 and just three solder joints.
 
-The idea soon grew into something more universal.
+The result is a configurable infrared remote control accessible from any
+device with a web browser. It requires no application, cloud service, or
+subscription: the Raspberry Pi Pico W creates its own Wi-Fi access point.
 
-A fully configurable infrared remote control, accessible from any device
-with a web browser. No dedicated application, no cloud services,
-no subscriptions. Just your local Wi-Fi network.
+## Current Features
 
-## Planned Features
+- 17-button, responsive web remote
+- Preconfigured Yamaha RX-SL80 NEC commands
+- Custom button labels and IR codes
+- Browser-local persistent button configuration
+- NEC, NEC2, Samsung, Sony SIRC, RC5, RC6, Panasonic Kaseikyo, JVC, and LG
+  protocol selection
+- Physical power-button support on GPIO 17
+- Serial control by pressing `P`
+- Captive-portal-style redirect to the remote UI
 
-- Browser-based remote control with a responsive user interface
-- Customizable buttons, labels and infrared commands
-- Individually selectable IR protocols
-- Persistent configuration storage
-- Physical button support
-- Support for multiple microcontroller platforms
-
-## Target Hardware
+## Hardware
 
 - Raspberry Pi Pico W
-- ESP32-C3 Super Mini
+- 940 nm infrared LED
+- Resistor or transistor IR LED driver
+- Optional momentary push button
 
-## Project Philosophy
+For a typical 940 nm IR LED, use a suitable resistor or transistor driver.
+Do not connect a high-current LED directly to a GPIO.
 
-Keep the hardware simple, the software flexible, and the documentation useful.
+| Function | Pico W GPIO |
+|---|---:|
+| IR LED output | 22 |
+| Physical button | 17, active low |
 
-## Project Status
-
-Early development. Contributions, suggestions and ideas are welcome.
+Connect the physical button between GPIO 17 and GND. The pin has its internal
+pull-up enabled.
 
 ## Project Structure
 
 ```text
-include/                    Shared public headers
-src/common/                 IR, configuration, and web UI code
-src/platform/pico_w/        Raspberry Pi Pico W implementation
-src/platform/esp32_c3/      ESP32-C3 implementation
-pico_w/                     Pico SDK CMake project
-esp32_c3/                   ESP-IDF CMake project
-docs/                       Documentation and assets
+PicoW-Uni-IR-Remote/
+  platformio.ini           PlatformIO build configuration
+  data/index.html          Web interface stored in LittleFS
+  src/main.cpp             Wi-Fi, HTTP, IR, and button logic
+PicoW-Blink/               Simple Pico W blink example
+docs/images/               Project photographs
 ```
 
-## Hardware Connections
+## Build and Flash
 
-| Function | Pico W | ESP32-C3 Super Mini |
-|---|---:|---:|
-| IR LED output | GPIO 15 | GPIO 8 |
-| Physical button | GPIO 14, active low | GPIO 9, active low |
+The firmware is built with PlatformIO. The configuration in
+`PicoW-Uni-IR-Remote/platformio.ini` targets the Earle Philhower Raspberry Pi
+Pico Arduino core and uses the IRremote library.
 
-Use a suitable IR LED resistor or transistor driver; do not drive a high-current IR LED directly from a GPIO.
+Open the repository in VS Code with the PlatformIO extension, select the
+`PicoW-Uni-IR-Remote` folder, and run:
 
-## Build for Raspberry Pi Pico W
-
-Install the Pico SDK and set `PICO_SDK_PATH`.
-
-```powershell
-cmake -S pico_w -B build/pico_w -DPICO_BOARD=pico_w
-cmake --build build/pico_w --parallel
+```bash
+cd PicoW-Uni-IR-Remote
+pio run
+pio run -t upload
+pio run -t uploadfs
 ```
 
-Flash `build/pico_w/universal_ir_remote.uf2` by mounting the Pico in BOOTSEL mode.
+Use BOOTSEL mode if the board is not detected by the normal upload process.
+Upload the firmware and LittleFS filesystem before connecting to the remote.
+The upload order can be firmware, then filesystem, or filesystem, then
+firmware.
 
-## Build for ESP32-C3 Super Mini
+## Use
 
-Install ESP-IDF 5.x, open an ESP-IDF terminal, and run:
+After startup, the Pico W exposes this Wi-Fi access point:
 
-```powershell
-idf.py -C esp32_c3 set-target esp32c3
-idf.py -C esp32_c3 -p COMx flash monitor
-```
+- SSID: `PicoW-IR-Remote`
+- Password: `12345678`
 
-## Configuration
+Connect to it and open:
 
-On first boot or after Wi-Fi configuration fails, the device starts an access point:
+<http://192.168.4.1/>
 
-- SSID: `Universal-IR-Remote`
-- Password: `irremote123`
+The default UI is in English and includes Yamaha RX-SL80 codes.
+Open **Settings** to change a button label, protocol, HEX code, and bit
+length. The configuration is stored in browser `localStorage`, so it remains
+available after a reload but is not shared between browsers or devices.
 
-Open `http://192.168.4.1` (Pico W) or the ESP32-C3 access-point address in a browser. Use the web interface to configure buttons and Wi-Fi credentials. Reboot after changing Wi-Fi credentials.
+For HEX codes, enter the complete frame in transmission order, most significant
+bit first, without `0x`. The web interface enforces each protocol's supported
+bit length. Firmware validation also rejects values that do not fit in the
+selected frame.
 
-The ESP32-C3 stores configuration in NVS. The Pico W stores configuration in the final flash sector. NEC commands and raw timings are supported; the web UI currently exposes NEC code values and stores them as a 16-bit command plus address `0x04`.
-
-## Platform Branches
-
-Platform-specific source and build instructions are maintained separately:
-
-- `pico-w` — Raspberry Pi Pico W implementation using the Pico SDK
-- `esp32-c3` — ESP32-C3 Super Mini implementation using ESP-IDF
-
-The shared project goals and licensing information remain on `main`. Select a platform branch for source code and flashing instructions.
+The serial console at 115200 baud reports the access-point address and IR
+transmissions. Sending `P` or `p` over serial also transmits the configured
+power NEC frame.
 
 
 
