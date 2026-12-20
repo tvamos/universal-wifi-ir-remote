@@ -1,4 +1,5 @@
 #include <Arduino.h>
+#include <WiFi.h>
 
 #define IR_SEND_PIN 22
 #define USE_ACTIVE_LOW_OUTPUT_FOR_SEND_PIN
@@ -25,6 +26,11 @@ void setup() {
     gpio_set_drive_strength(IR_SEND_PIN, GPIO_DRIVE_STRENGTH_12MA);
 
     Serial.println("IR Remote ready");
+
+    WiFi.beginAP("PicoW-IR-Remote", "12345678");
+
+    Serial.print("AP IP address: ");
+    Serial.println(WiFi.localIP());
 }
 
 void loop() {
