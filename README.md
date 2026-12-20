@@ -13,9 +13,10 @@ I would love to know where and how my work is being used.
 
 ---
 
-![Universal Wi-Fi IR Remote](docs/images/pico-w-remote.png)
+![Universal Wi-Fi IR Remote](docs/images/IMG_6017.JPEG)
+![Universal Wi-Fi IR Remote](docs/images/IMG_6018.JPEG)
 
-*AI-generated concept illustration of the Raspberry Pi Pico W implementation.*
+*Concept illustration of the Raspberry Pi Pico W implementation.*
 
 ## Give your old remote-controlled devices a second life.
 
