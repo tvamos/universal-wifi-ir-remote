@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Pico W IR Remote</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <style>
+        body {
+            background: #202124;
+            color: white;
+            text-align: center;
+            font-family: Arial;
+            padding-top: 40px;
+        }
+        button {
+            background: #c62828;
+            color: white;
+            border: none;
+            border-radius: 20px;
+            width: 200px;
+            height: 100px;
+            font-size: 28px;
+            cursor: pointer;
+        }
+        button:active {
+            background: #ff5252;
+        }
+    </style>
+</head>
+<body>
+    <h2>Universal WiFi IR Remote on Raspberry PI Pico W</h2>
+
+    <button onclick="fetch('/power', {method:'POST'})">
+        ON/OFF
+    </button>
+</body>
+</html>
