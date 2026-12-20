@@ -16,7 +16,7 @@ I would love to know where and how my work is being used.
 ![Universal Wi-Fi IR Remote](docs/images/IMG_6017.JPEG)
 ![Universal Wi-Fi IR Remote](docs/images/IMG_6018.JPEG)
 
-*Concept illustration of the Raspberry Pi Pico W implementation.*
+*Working prototype built around the Raspberry Pi Pico W.*
 
 ## Give your old remote-controlled devices a second life.
 
@@ -52,8 +52,8 @@ Do not connect a high-current LED directly to a GPIO.
 
 | Function | Pico W GPIO |
 |---|---:|
-| IR LED output | 22 |
-| Physical button | 17, active low |
+| IR LED output | 22 | active LOW |
+| Physical button | 17, active LOW |
 
 Connect the physical button between GPIO 17 and GND. The pin has its internal
 pull-up enabled.
