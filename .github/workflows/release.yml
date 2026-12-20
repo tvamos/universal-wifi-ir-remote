@@ -1,0 +1,46 @@
+name: Release firmware
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+
+      - name: Install PlatformIO
+        run: python -m pip install platformio
+
+      - name: Build firmware
+        run: pio run --project-dir PicoW-Uni-IR-Remote
+
+      - name: Build LittleFS image
+        run: pio run --project-dir PicoW-Uni-IR-Remote --target buildfs
+
+      - name: Convert filesystem image to UF2
+        run: |
+          pio pkg exec --package tool-picotool-rp2040-earlephilhower \
+            --call "picotool uf2 convert PicoW-Uni-IR-Remote/.pio/build/picow/littlefs.bin PicoW-Uni-IR-Remote/.pio/build/picow/littlefs.uf2 --offset 0x1017f000"
+
+      - name: Publish firmware and filesystem
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" \
+            PicoW-Uni-IR-Remote/.pio/build/picow/firmware.uf2 \
+            PicoW-Uni-IR-Remote/.pio/build/picow/littlefs.uf2 \
+            PicoW-Uni-IR-Remote/.pio/build/picow/littlefs.bin \
+            --title "$GITHUB_REF_NAME" \
+            --generate-notes
