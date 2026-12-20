@@ -1,36 +1,178 @@
-<!DOCTYPE html>
-<html>
-<head>
-    <title>Pico W IR Remote</title>
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <style>
-        body {
-            background: #202124;
-            color: white;
-            text-align: center;
-            font-family: Arial;
-            padding-top: 40px;
-        }
-        button {
-            background: #c62828;
-            color: white;
-            border: none;
-            border-radius: 20px;
-            width: 200px;
-            height: 100px;
-            font-size: 28px;
-            cursor: pointer;
-        }
-        button:active {
-            background: #ff5252;
-        }
-    </style>
-</head>
-<body>
-    <h2>Universal WiFi IR Remote on Raspberry PI Pico W</h2>
+<!doctype html>
+<html lang="hu">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RX-SL80 · Pico W IR</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(ellipse at top,#222e3b,#0d1218 76%) fixed;color:#f5f7fc;font:15px system-ui}
+main{width:min(94%,300px);margin:auto;height:100vh;height:100dvh;max-height:960px;padding:5px 0;display:grid;grid-template-rows:48px 1fr;gap:4px}
+header{display:flex;align-items:center;justify-content:space-between}
+small{font:11px monospace;color:#9daeba;letter-spacing:1px}
+button,input,select{font:inherit;color:inherit;background:#303b48;border:1px solid #ffffff20;border-radius:8px;padding:0 6px}
+button{cursor:pointer;touch-action:manipulation;font-weight:600;letter-spacing:.5px}
+header button{height:34px;font-size:12px}
+#keys{display:grid;grid-template-rows:repeat(17,minmax(28px,1fr));gap:4px;padding-bottom:4px}
+#keys button{width:100%;font-size:clamp(13px,1.9dvh,17px)}
+#keys button:first-child{background:#ac3339}
+#keys button:nth-child(n+2):nth-child(-n+4){background:#205888}
+#keys button:nth-child(n+13){background:#17604f}
+button:active{filter:brightness(1.5)}
+dialog{background:#1b222a;color:white;border:1px solid #435160;border-radius:14px;width:min(94%,340px)}
+dialog::backdrop{background:#000a}
+label{display:block;color:#becbd5;margin:12px 0}
+input,select,form button{height:40px;width:100%;color:white;margin-top:3px}
+form button[type=submit]{background:#17604f}
+#info{min-width:0;flex:1}
+header strong{letter-spacing:1.2px;font-size:15px}
+output{display:block;color:#9cddcc;font:12px system-ui;line-height:15px}
+output:empty::after{content:"PICO W  /  IR REMOTE";letter-spacing:1.5px;color:#99aec4;font:10px monospace}
+#keys button{letter-spacing:1px;box-shadow:inset 0 1px #ffffff12,0 1px 2px #0005;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#keys button:active{transform:scale(.98)}
+#keys button:first-child{background:#af353f}
+button:focus-visible{outline:2px solid #ffdb90}
+input,select{font-size:16px}
+#hex{font-family:monospace;text-transform:uppercase;letter-spacing:1px}
+#warning{color:#ffb792;font-size:14px}
+#restore{color:#9cddcc;background:transparent}
+dialog{max-height:92dvh}
+</style>
+<main>
+<header>
+  <div id="info"><strong>YAMAHA RX-SL80</strong>
+    <output id="message" aria-live="polite"></output>
+  </div>
+  <button id="edit">Beállítások</button>
+</header>
+<div id="keys"></div>
+</main>
+<dialog id="settings">
+<form id="config">
+<strong>Gomb beállítása</strong>
+<label>Gomb<select id="slot"></select></label>
+<label>Felirat<input id="caption" required maxlength="24"></label>
+<label>Protokoll<select id="protocol"></select></label>
+<label>HEX-kód (MSB, 0x nélkül)<input id="hex" required maxlength="12" pattern="[0-9a-fA-F]{1,16}" placeholder="Nincs beállítva"></label>
+<label>Bithossz<select id="bits"></select></label>
+<div id="warning" role="alert"></div>
+<button type="button" id="restore">Gyári Yamaha-beállítás betöltése</button>
+<button type="submit">Mentés a böngészőben</button>
+<button type="button" id="cancel">Mégse</button>
+</form>
+</dialog>
+<script>
+const $ = id => document.getElementById(id);
+const names = ['ON/OFF','VOLUME +','VOLUME −','MUTE','SET MENU','▲ UP','▼ DOWN','◀ LEFT','RIGHT ▶','ENTER','TEST/RETURN','LEVEL','STRAIGHT/EFFECT','STEREO','STANDARD','NIGHT','EXTD SUR.'];
+// RX-SL80 service manual, p. 81, AMP column. NEC frames in MSB order.
+const codes = [
+  '5EA1F807', // 7A-1F  Power
+  '5EA158A7', // 7A-1A  Volume +
+  '5EA1D827', // 7A-1B  Volume -
+  '5EA138C7', // 7A-1C  Mute
+  '5EA139C6', // 7A-9C  Set Menu
+  '5EA119E6', // 7A-98  Up
+  '5EA19966', // 7A-99  Down
+  '5EA1CA35', // 7A-53  Left
+  '5EA14AB5', // 7A-52  Right
+  '5EA17B84', // 7A-DE  Enter
+  '5EA1A15E', // 7A-85  Test/Return
+  '5EA1619E', // 7A-86  Level
+  '5EA16A95', // 7A-56  Straight/Effect
+  '5EA111EE', // 7A-88  Stereo
+  '5EA109F6', // 7A-90  Standard
+  '5EA1A956', // 7A-95  Night
+  '5EA1E916', // 7A-97  Extd Sur.
+];
+const lengths = {NEC:32,NEC2:32,Samsung:32,'Sony SIRC':12,RC5:14,RC6:20,'Panasonic Kaseikyo':48,JVC:16,LG:28};
+const storageKey = 'pico-ir-v1';
+const defaults = names.map((name,i)=>({name,protocol:'NEC',hex:codes[i],bits:32}));
+let keys = defaults.slice();
+try {
+  const saved = JSON.parse(localStorage.getItem(storageKey));
+  keys = defaults.map((d,i)=>{
+    const old = saved && saved[i];
+    if (!old || !old.hex) return d;
+    return old;
+  });
+} catch { /* Storage may be unavailable in the captive portal. */ }
+let timer;
+function notify(text){
+  $('message').textContent = text;
+  clearTimeout(timer);
+  timer = setTimeout(()=> $('message').textContent='',1800);
+}
+async function send(key) {
+  if (location.protocol === 'file:') return notify('Előnézet · ' + key.name);
+  if (!key.hex) return notify('Még nincs beállított IR-kód.');
 
-    <button onclick="fetch('/power', {method:'POST'})">
-        ON/OFF
-    </button>
-</body>
+  const body = new URLSearchParams({
+    protocol: key.protocol,
+    hex: key.hex,
+    bits: String(key.bits)
+  });
+
+  try {
+    const response = await fetch('/send', {
+      method: 'POST', body, redirect: 'error'
+    });
+    if (response.ok && await response.text() === 'OK')
+      notify(key.name + ' · IR elküldve');
+    else
+      notify('Hibás IR-beállítás');
+  } catch {
+    notify('Sikertelen küldés');
+  }
+}
+function render(){
+  $('keys').replaceChildren();
+  $('slot').replaceChildren();
+  keys.forEach((key,i)=>{
+    const button=document.createElement('button');
+    button.textContent=key.name;
+    button.onclick=()=>send(key);
+    $('keys').append(button);
+    $('slot').add(new Option((i+1)+'. '+key.name,i));
+  });
+}
+for(const protocol of Object.keys(lengths)) $('protocol').add(new Option(protocol,protocol));
+function setBits(bits) {
+  const p = $('protocol').value;
+  const options = p==='Sony SIRC' ? [12,15,20] : [lengths[p]];
+  $('bits').replaceChildren();
+  for(const n of options) $('bits').add(new Option(n,n));
+  $('bits').value = options.includes(bits) ? bits : options[0];
+}
+function fill(key){
+  $('caption').value=key.name;
+  $('protocol').value=key.protocol;
+  $('hex').value=key.hex;
+  setBits(key.bits);
+  $('warning').textContent='';
+}
+function loadSlot(){fill(keys[$('slot').value]);}
+$('edit').onclick=()=>{loadSlot();$('settings').showModal()};
+$('cancel').onclick=()=>$('settings').close();
+$('slot').onchange=loadSlot;
+$('restore').onclick=()=>fill(defaults[$('slot').value]);
+$('protocol').onchange=()=>setBits();
+$('config').onsubmit=event=>{
+  event.preventDefault();
+  const i=$('slot').value;
+  const key={name:$('caption').value.trim(),protocol:$('protocol').value,hex:$('hex').value.toUpperCase(),bits:Number($('bits').value)};
+  const value = Number('0x'+key.hex);
+  if (!key.name || !(value < 2**key.bits) ||
+      (key.protocol==='RC5' && value<0x2000) ||
+      (key.protocol==='RC6' && value>=0x20000)) {
+    $('warning').textContent='Ellenőrizd a feliratot és a kódot. RC5: startbittel, RC6: mode 0.';
+    return;
+  }
+  keys[i]=key;
+  $('settings').close();
+  render();
+  $('slot').value=i;
+  try {localStorage.setItem(storageKey,JSON.stringify(keys));notify('Mentve a böngészőben');}
+  catch {notify('Csak ideiglenes mentés');}
+};
+render();
+</script>
 </html>
