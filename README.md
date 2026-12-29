@@ -140,5 +140,43 @@ The serial console at 115200 baud reports the access-point address and IR
 transmissions. Sending `P` or `p` over serial also transmits the configured
 power NEC frame.
 
+## Roadmap
 
+### User Interface
+- [ ] Support continuous transmission while holding a button.
+- [ ] Allow users to add, remove and rearrange buttons.
+- [ ] Support multiple remote control profiles.
+- [ ] Implement programmable command sequences (macros).
+- [ ] Add configuration import and export in JSON format.
+
+### Connectivity
+- [ ] Support connection to an existing Wi-Fi network.
+- [ ] Add browser-based Wi-Fi configuration.
+- [ ] Implement automatic fallback to Access Point mode.
+- [ ] Add mDNS support for easier access.
+
+### Firmware
+- [ ] Store remote control configurations on the device.
+- [ ] Allow configuration of physical button functions.
+- [ ] Add support for additional IR protocols.
+- [ ] Implement IR command learning using an optional IR receiver.
+- [ ] Support over-the-air (OTA) firmware updates.
+
+### Hardware
+- [ ] Add support for ESP32.
+- [ ] Design an optional high-current IR LED driver.
+- [ ] Design a dedicated PCB in KiCad.
+- [ ] Design a 3D-printable enclosure.
+- [ ] Evaluate battery-powered operation.
+
+### Documentation and Distribution
+- [ ] Add a complete wiring diagram.
+- [ ] Document supported and tested IR protocols.
+- [ ] Add screenshots of the web interface.
+- [ ] Provide a combined UF2 image for single-step installation.
+- [ ] Create a database of verified device-specific IR codes.
+
+---
+
+Ideas, suggestions and contributions are always welcome.
 
