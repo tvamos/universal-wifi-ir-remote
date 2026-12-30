@@ -36,6 +36,8 @@ input,select{font-size:16px}
 #warning{color:#ffb792;font-size:14px}
 #restore{color:#9cddcc;background:transparent}
 dialog{max-height:92dvh}
+#wifiStatus{display:block;color:#9cddcc;font-size:13px;min-height:18px;margin-top:8px}
+#wifiStatus:empty::after{content:""}
 </style>
 <main>
 <header>
@@ -58,6 +60,12 @@ dialog{max-height:92dvh}
 <button type="button" id="restore">Load factory Yamaha settings</button>
 <button type="submit">Save in browser</button>
 <button type="button" id="cancel">Cancel</button>
+<hr>
+<strong>Wi-Fi Settings</strong>
+<label>Network name (SSID)<input id="wifiSsid" maxlength="32" autocomplete="username"></label>
+<label>Wi-Fi password<input id="wifiPassword" type="password" maxlength="64" autocomplete="current-password"></label>
+<button type="button" id="wifiConnect">Connect &amp; Save</button>
+<output id="wifiStatus" aria-live="polite"></output>
 </form>
 </dialog>
 <script>
@@ -155,6 +163,29 @@ $('cancel').onclick=()=>$('settings').close();
 $('slot').onchange=loadSlot;
 $('restore').onclick=()=>fill(defaults[$('slot').value]);
 $('protocol').onchange=()=>setBits();
+$('wifiConnect').onclick=async()=>{
+  const ssid=$('wifiSsid').value;
+  const password=$('wifiPassword').value;
+  if(!ssid){
+    $('wifiStatus').textContent='Enter a network name.';
+    return;
+  }
+  $('wifiConnect').disabled=true;
+  $('wifiStatus').textContent='Connecting…';
+  try{
+    const response=await fetch('/wifi',{
+      method:'POST',
+      body:new URLSearchParams({ssid,password})
+    });
+    const result=await response.text();
+    $('wifiStatus').textContent=result;
+    if(response.ok) $('wifiPassword').value='';
+  }catch{
+    $('wifiStatus').textContent='Connection interrupted. Reconnect to the remote on its new Wi-Fi network.';
+  }finally{
+    $('wifiConnect').disabled=false;
+  }
+};
 $('config').onsubmit=event=>{
   event.preventDefault();
   const i=$('slot').value;

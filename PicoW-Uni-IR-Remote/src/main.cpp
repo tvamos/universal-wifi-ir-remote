@@ -3,6 +3,7 @@
 #include <LittleFS.h>
 #include <WebServer.h>
 #include <DNSServer.h>
+#include <LEAmDNS.h>
 
 WebServer server(80);
 
@@ -14,8 +15,124 @@ WebServer server(80);
 constexpr uint8_t BUTTON_PIN = 17;
 
 DNSServer dnsServer;
-const char* ssid = "PicoW-IR-Remote";
-const char* password = "12345678";
+const char* apSsid = "PicoW-IR-Remote";
+const char* apPassword = "12345678";
+const char* mdnsHostname = "ir-remote";
+const char* credentialsPath = "/wifi.txt";
+String savedSsid;
+String savedPassword;
+bool haveSavedCredentials = false;
+bool accessPointActive = false;
+bool mdnsActive = false;
+uint32_t lastReconnectAttempt = 0;
+
+void stopMDNS() {
+    if (mdnsActive) {
+        MDNS.end();
+        mdnsActive = false;
+    }
+}
+
+void startMDNS() {
+    stopMDNS();
+    if (!MDNS.begin(mdnsHostname)) {
+        Serial.println("mDNS responder failed to start");
+        return;
+    }
+
+    if (!MDNS.addService("http", "tcp", 80)) {
+        Serial.println("mDNS HTTP service failed to start");
+        MDNS.end();
+        return;
+    }
+
+    mdnsActive = true;
+    Serial.print("mDNS: http://");
+    Serial.print(mdnsHostname);
+    Serial.println(".local/");
+}
+
+bool loadCredentials(String& network, String& networkPassword) {
+    File file = LittleFS.open(credentialsPath, "r");
+    if (!file) return false;
+
+    network = file.readStringUntil('\n');
+    networkPassword = file.readStringUntil('\n');
+    file.close();
+    if (network.endsWith("\r")) network.remove(network.length() - 1);
+    if (networkPassword.endsWith("\r"))
+        networkPassword.remove(networkPassword.length() - 1);
+    return network.length() > 0;
+}
+
+bool saveCredentials(const String& network, const String& networkPassword) {
+    File file = LittleFS.open(credentialsPath, "w");
+    if (!file) return false;
+
+    const bool written = file.println(network) > 0 &&
+                         file.println(networkPassword) > 0;
+    file.close();
+    return written;
+}
+
+void printConnectionDetails() {
+    Serial.println("Wi-Fi connected");
+    Serial.print("SSID: ");
+    Serial.println(WiFi.SSID());
+    Serial.print("IP: ");
+    Serial.println(WiFi.localIP());
+}
+
+bool connectToNetwork(const String& network, const String& networkPassword,
+                      uint32_t timeoutMs) {
+    stopMDNS();
+    if (accessPointActive) {
+        dnsServer.stop();
+        // Arduino-Pico provides end() to stop the active network mode.
+        WiFi.end();
+        accessPointActive = false;
+    }
+
+    WiFi.disconnect();
+    Serial.print("Connecting to Wi-Fi: ");
+    Serial.println(network);
+    WiFi.begin(network.c_str(), networkPassword.c_str());
+
+    const uint32_t started = millis();
+    while (WiFi.status() != WL_CONNECTED &&
+           millis() - started < timeoutMs) {
+        delay(250);
+    }
+
+    if (WiFi.status() == WL_CONNECTED) {
+        lastReconnectAttempt = millis();
+        startMDNS();
+        printConnectionDetails();
+        return true;
+    }
+
+    Serial.print("Wi-Fi connection failed: ");
+    Serial.println(network);
+    WiFi.disconnect();
+    return false;
+}
+
+void startAccessPoint() {
+    WiFi.disconnect();
+    if (!WiFi.beginAP(apSsid, apPassword)) {
+        Serial.println("SoftAP failed to start");
+        return;
+    }
+
+    accessPointActive = true;
+    dnsServer.start(53, "*", WiFi.softAPIP());
+    startMDNS();
+    Serial.println("Wi-Fi Access Point started");
+    Serial.print("SSID: ");
+    Serial.println(apSsid);
+    Serial.print("IP: ");
+    Serial.println(WiFi.softAPIP());
+}
 
 // Input: full frame, in transmission order, most significant bit first.
 // RC5 includes start/field, RC6 excludes start. Toggle is automatic.
@@ -105,27 +222,22 @@ void setup() {
 
     Serial.println("Universal WiFi IR Remote on Raspberry Pi Pico W");
 
-    WiFi.beginAP(ssid, password);
-    dnsServer.start(53, "*", WiFi.softAPIP());
-
-    Serial.println();
-    Serial.println("==============================");
-    Serial.println(" WiFi Access Point");
-    Serial.println("==============================");
-    Serial.print("SSID:     ");
-    Serial.println(ssid);
-    Serial.print("Password: ");
-    Serial.println(password);
-    Serial.print("IP:       ");
-    Serial.println(WiFi.softAPIP());
-    Serial.println("==============================");
-
     if (!LittleFS.begin()) {
         Serial.println("LittleFS mount failed!");
         return;
     }
 
     Serial.println("LittleFS mounted");
+
+    haveSavedCredentials = loadCredentials(savedSsid, savedPassword);
+    if (haveSavedCredentials) {
+        Serial.println("Saved Wi-Fi credentials found");
+        if (!connectToNetwork(savedSsid, savedPassword, 15000))
+            startAccessPoint();
+    } else {
+        Serial.println("No saved Wi-Fi credentials");
+        startAccessPoint();
+    }
 
     server.on("/", HTTP_GET, []() {
         File file = LittleFS.open("/index.html", "r");
@@ -139,6 +251,39 @@ void setup() {
         file.close();
     });
 
+    server.on("/wifi", HTTP_POST, []() {
+        const String network = server.arg("ssid");
+        const String networkPassword = server.arg("password");
+        if (network.length() == 0 || network.length() > 32 ||
+            networkPassword.length() > 64 ||
+            network.indexOf('\n') >= 0 || network.indexOf('\r') >= 0 ||
+            networkPassword.indexOf('\n') >= 0 ||
+            networkPassword.indexOf('\r') >= 0) {
+            server.send(400, "text/plain", "Enter a valid Wi-Fi name and password.");
+            return;
+        }
+
+        if (!connectToNetwork(network, networkPassword, 15000)) {
+            startAccessPoint();
+            server.send(400, "text/plain",
+                        "Could not connect. The access point is restored; saved credentials are unchanged.");
+            return;
+        }
+
+        // Update the in-memory credentials only after the LittleFS write succeeds.
+        if (!saveCredentials(network, networkPassword)) {
+            Serial.println("Connected, but could not save Wi-Fi credentials");
+            server.send(500, "text/plain",
+                        "Connected, but could not save Wi-Fi credentials.");
+            return;
+        }
+
+        savedSsid = network;
+        savedPassword = networkPassword;
+        haveSavedCredentials = true;
+        server.send(200, "text/plain", "Connected and credentials saved.");
+    });
+
     server.on("/send", HTTP_POST, []() {
         String bits = server.arg("bits");
         if (bits.length() == 2 && isDigit(bits[0]) && isDigit(bits[1]) &&
@@ -150,6 +295,11 @@ void setup() {
     });
 
     server.onNotFound([]() {
+        if (!accessPointActive) {
+            server.send(404, "text/plain", "Not found");
+            return;
+        }
+
         Serial.print("Host: ");
         Serial.println(server.hostHeader());
         Serial.print("URI:  ");
@@ -171,8 +321,17 @@ void loop() {
 
     bool reading = digitalRead(BUTTON_PIN);
 
-    dnsServer.processNextRequest();
+    if (accessPointActive) dnsServer.processNextRequest();
     server.handleClient();
+    if (mdnsActive) MDNS.update();
+
+    if (!accessPointActive && haveSavedCredentials &&
+        WiFi.status() != WL_CONNECTED &&
+        millis() - lastReconnectAttempt >= 60000) {
+        lastReconnectAttempt = millis();
+        Serial.println("Wi-Fi disconnected; retrying saved network");
+        connectToNetwork(savedSsid, savedPassword, 15000);
+    }
 
     if (reading != lastReading) {
         lastChange = millis();

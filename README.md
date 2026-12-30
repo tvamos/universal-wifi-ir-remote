@@ -26,7 +26,8 @@ and just three solder joints.
 
 The result is a configurable infrared remote control accessible from any
 device with a web browser. It requires no application, cloud service, or
-subscription: the Raspberry Pi Pico W creates its own Wi-Fi access point.
+subscription: the Raspberry Pi Pico W connects to your Wi-Fi network or provides
+its own access point for setup.
 
 ## Current Features
 
@@ -39,6 +40,9 @@ subscription: the Raspberry Pi Pico W creates its own Wi-Fi access point.
 - Physical power-button support on GPIO 17
 - Serial control by pressing `P`
 - Captive-portal-style redirect to the remote UI
+- Wi-Fi provisioning with credentials stored in LittleFS
+- Automatic connection and retry with SoftAP fallback
+- mDNS access at `http://ir-remote.local/` when connected to Wi-Fi
 
 ## Hardware
 
@@ -117,14 +121,27 @@ firmware.
 
 ## Use
 
-After startup, the Pico W exposes this Wi-Fi access point:
+At startup, the Pico W connects to the saved Wi-Fi network if credentials are
+available. If there are no saved credentials or the connection fails, it starts
+this Wi-Fi access point:
 
 - SSID: `PicoW-IR-Remote`
 - Password: `12345678`
 
-Connect to it and open:
+Connect to the access point and open:
 
 <http://192.168.4.1/>
+
+In **Settings**, enter your Wi-Fi network name and password and select
+**Connect & Save**. Credentials are saved only after a successful connection.
+If the connection fails, the access point is restored and previously saved
+credentials are preserved. Because the Pico W cannot operate as an access point
+and Wi-Fi client simultaneously, the access point stops during the connection
+attempt.
+
+Once connected to your Wi-Fi network, open <http://ir-remote.local/> or use the
+Pico W's IP address shown in the serial console. If Wi-Fi is lost, the device
+retries the saved network every 60 seconds without starting the access point.
 
 The default UI is in English and includes Yamaha RX-SL80 codes.
 Open **Settings** to change a button label, protocol, HEX code, and bit
@@ -136,9 +153,9 @@ bit first, without `0x`. The web interface enforces each protocol's supported
 bit length. Firmware validation also rejects values that do not fit in the
 selected frame.
 
-The serial console at 115200 baud reports the access-point address and IR
-transmissions. Sending `P` or `p` over serial also transmits the configured
-power NEC frame.
+The serial console at 115200 baud reports Wi-Fi connection status, SSID, IP
+address, and IR transmissions; it never prints the Wi-Fi password. Sending
+`P` or `p` over serial also transmits the configured power NEC frame.
 
 ## Roadmap
 
@@ -150,10 +167,12 @@ power NEC frame.
 - [ ] Add configuration import and export in JSON format.
 
 ### Connectivity
-- [ ] Support connection to an existing Wi-Fi network.
-- [ ] Add browser-based Wi-Fi configuration.
-- [ ] Implement automatic fallback to Access Point mode.
-- [ ] Add mDNS support for easier access.
+- [x] Implement captive portal-based Wi-Fi provisioning.
+- [x] Store Wi-Fi credentials in LittleFS after a successful connection.
+- [x] Automatically connect to the saved Wi-Fi network on startup.
+- [x] Start a SoftAP if no credentials are stored or the saved network is unavailable at startup.
+- [x] Automatically retry connecting every 60 seconds if the Wi-Fi connection is lost during operation.
+- [x] Support mDNS for hostname-based access (ir-remote.local).
 
 ### Firmware
 - [ ] Store remote control configurations on the device.
@@ -168,6 +187,10 @@ power NEC frame.
 - [ ] Design a dedicated PCB in KiCad.
 - [ ] Design a 3D-printable enclosure.
 - [ ] Evaluate battery-powered operation.
+- [ ] Add a blue LED for Wi-Fi status indication.
+  - Fast blinking (5 Hz): Disconnected / reconnecting.
+  - Slow blinking (1 Hz): SoftAP mode.
+  - Solid blue: Connected to a Wi-Fi network.
 
 ### Documentation and Distribution
 - [ ] Add a complete wiring diagram.
