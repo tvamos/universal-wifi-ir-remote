@@ -31,12 +31,13 @@ its own access point for setup.
 
 ## Current Features
 
-- 17-button, responsive web remote
+- 21-button, responsive web remote
 - Preconfigured Yamaha RX-SL80 NEC commands
+- Four preconfigured TDC set-top box commands
 - Custom button labels and IR codes
 - Browser-local persistent button configuration
-- NEC, NEC2, Samsung, Sony SIRC, RC5, RC6, Panasonic Kaseikyo, JVC, and LG
-  protocol selection
+- NEC, NEC2, Samsung, Sony SIRC, RC5, RC6, Panasonic Kaseikyo, JVC, LG, and
+  TDC protocol selection
 - Physical power-button support on GPIO 17
 - Serial control by pressing `P`
 - Captive-portal-style redirect to the remote UI
@@ -152,6 +153,39 @@ For HEX codes, enter the complete frame in transmission order, most significant
 bit first, without `0x`. The web interface enforces each protocol's supported
 bit length. Firmware validation also rejects values that do not fit in the
 selected frame.
+
+### TDC set-top box commands
+
+The first four buttons are `STB_CH+`, `STB_CH−`, `STB_OK`, and `STB_GUIDE`.
+Their defaults come from the
+[Cisco ISB 2201 JP1 upgrade](https://cdn.jsdelivr.net/gh/hifiremote/deviceupgrades@main/DVR_PVR/Cisco%20ISB%202201.rmdu).
+That upgrade identifies protocol PID `01 EE` as TDC, with
+`ProtocolParms=0 6 10` (TDC-38, device 6, subdevice 10). Its `Function.hex`
+values are 7-bit function fields, not complete IR frames; the `FixedData`
+bytes are also not transmitted as a standalone frame. The full frame is built
+as a fixed start bit, the 5-bit device, the 5-bit subdevice, and the 7-bit
+function, MSB first: `0x20000 | (6 << 12) | (10 << 7) | function`.
+
+| Button | Function field | Full 18-bit frame |
+|---|---:|---:|
+| STB_CH+ | `0x52` | `0x26552` |
+| STB_CH− | `0x5A` | `0x2655A` |
+| STB_OK | `0x3C` | `0x2653C` |
+| STB_GUIDE | `0x7C` | `0x2657C` |
+
+The TDC-38 reference specifies a 38 kHz carrier, 315 µs timing units, a
+fixed `1,-1` start bit, and data bits encoded as mark/space for 1 and
+space/mark for 0. Its repeat sequence retransmits the whole frame after an
+89 ms space. The JP1 PID `01 EE` entry is specifically the no-repeat executor;
+this interface sends one complete frame per button tap and does not implement
+hold-to-repeat. See the
+[JP1 TDC executor definition](https://github.com/nandub/RemoteMaster/blob/master/km/protocols.ini)
+and the
+[TDC-38 IRP definition](https://github.com/bengtmartensson/IrpTransmogrifier/blob/master/src/main/resources/IrpProtocols.xml).
+
+**Cisco ISB2201MAG compatibility is awaiting hardware testing.** The command
+defaults are derived from the cited upgrade; successful operation on a
+physical set-top box has not been verified.
 
 The serial console at 115200 baud reports Wi-Fi connection status, SSID, IP
 address, and IR transmissions; it never prints the Wi-Fi password. Sending

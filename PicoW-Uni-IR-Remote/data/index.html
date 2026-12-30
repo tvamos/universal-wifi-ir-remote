@@ -12,11 +12,11 @@ small{font:11px monospace;color:#9daeba;letter-spacing:1px}
 button,input,select{font:inherit;color:inherit;background:#303b48;border:1px solid #ffffff20;border-radius:8px;padding:0 6px}
 button{cursor:pointer;touch-action:manipulation;font-weight:600;letter-spacing:.5px}
 header button{height:34px;font-size:12px}
-#keys{display:grid;grid-template-rows:repeat(17,minmax(28px,1fr));gap:4px;padding-bottom:4px}
+#keys{display:grid;grid-template-rows:repeat(21,minmax(20px,1fr));gap:4px;padding-bottom:4px}
 #keys button{width:100%;font-size:clamp(13px,1.9dvh,17px)}
-#keys button:first-child{background:#ac3339}
-#keys button:nth-child(n+2):nth-child(-n+4){background:#205888}
-#keys button:nth-child(n+13){background:#17604f}
+#keys button:first-child,#keys button:nth-child(5){background:#af353f}
+#keys button:nth-child(n+2):nth-child(-n+3),#keys button:nth-child(n+6):nth-child(-n+8){background:#205888}
+#keys button:nth-child(4),#keys button:nth-child(n+17){background:#17604f}
 button:active{filter:brightness(1.5)}
 dialog{background:#1b222a;color:white;border:1px solid #435160;border-radius:14px;width:min(94%,340px)}
 dialog::backdrop{background:#000a}
@@ -29,7 +29,6 @@ output{display:block;color:#9cddcc;font:12px system-ui;line-height:15px}
 output:empty::after{content:"PICO W  /  IR REMOTE";letter-spacing:1.5px;color:#99aec4;font:10px monospace}
 #keys button{letter-spacing:1px;box-shadow:inset 0 1px #ffffff12,0 1px 2px #0005;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #keys button:active{transform:scale(.98)}
-#keys button:first-child{background:#af353f}
 button:focus-visible{outline:2px solid #ffdb90}
 input,select{font-size:16px}
 #hex{font-family:monospace;text-transform:uppercase;letter-spacing:1px}
@@ -38,6 +37,9 @@ input,select{font-size:16px}
 dialog{max-height:92dvh}
 #wifiStatus{display:block;color:#9cddcc;font-size:13px;min-height:18px;margin-top:8px}
 #wifiStatus:empty::after{content:""}
+@media(max-height:700px){
+  #keys{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:repeat(11,minmax(26px,1fr))}
+}
 </style>
 <main>
 <header>
@@ -57,7 +59,7 @@ dialog{max-height:92dvh}
 <label>HEX code (MSB, without 0x)<input id="hex" required maxlength="12" pattern="[0-9a-fA-F]{1,16}" placeholder="Not set"></label>
 <label>Bit length<select id="bits"></select></label>
 <div id="warning" role="alert"></div>
-<button type="button" id="restore">Load factory Yamaha settings</button>
+<button type="button" id="restore">Load factory settings</button>
 <button type="submit">Save in browser</button>
 <button type="button" id="cancel">Cancel</button>
 <hr>
@@ -70,6 +72,12 @@ dialog{max-height:92dvh}
 </dialog>
 <script>
 const $ = id => document.getElementById(id);
+const stbDefaults = [
+  {name:'STB_CH+',protocol:'TDC',hex:'26552',bits:18},
+  {name:'STB_CH−',protocol:'TDC',hex:'2655A',bits:18},
+  {name:'STB_OK',protocol:'TDC',hex:'2653C',bits:18},
+  {name:'STB_GUIDE',protocol:'TDC',hex:'2657C',bits:18},
+];
 const names = ['ON/OFF','VOLUME +','VOLUME −','MUTE','SET MENU','▲ UP','▼ DOWN','◀ LEFT','RIGHT ▶','ENTER','TEST/RETURN','LEVEL','STRAIGHT/EFFECT','STEREO','STANDARD','NIGHT','EXTD SUR.'];
 // RX-SL80 service manual, p. 81, AMP column. NEC frames in MSB order.
 const codes = [
@@ -91,17 +99,26 @@ const codes = [
   '5EA1A956', // 7A-95  Night
   '5EA1E916', // 7A-97  Extd Sur.
 ];
-const lengths = {NEC:32,NEC2:32,Samsung:32,'Sony SIRC':12,RC5:14,RC6:20,'Panasonic Kaseikyo':48,JVC:16,LG:28};
+const lengths = {NEC:32,NEC2:32,Samsung:32,'Sony SIRC':12,RC5:14,RC6:20,'Panasonic Kaseikyo':48,JVC:16,LG:28,TDC:18};
 const storageKey = 'pico-ir-v1';
-const defaults = names.map((name,i)=>({name,protocol:'NEC',hex:codes[i],bits:32}));
+const legacyButtonCount = 17;
+const defaults = [
+  ...stbDefaults,
+  ...names.map((name,i)=>({name,protocol:'NEC',hex:codes[i],bits:32}))
+];
 let keys = defaults.slice();
 try {
   const saved = JSON.parse(localStorage.getItem(storageKey));
-  keys = defaults.map((d,i)=>{
-    const old = saved && saved[i];
-    if (!old || !old.hex) return d;
-    return old;
-  });
+  if (Array.isArray(saved)) {
+    const migratingLegacy = saved.length === legacyButtonCount;
+    keys = defaults.map((d,i)=>{
+      const oldIndex = migratingLegacy ? i - stbDefaults.length : i;
+      const old = oldIndex >= 0 ? saved[oldIndex] : null;
+      if (!old || !old.hex) return d;
+      return old;
+    });
+    if (migratingLegacy) localStorage.setItem(storageKey,JSON.stringify(keys));
+  }
 } catch { /* Storage may be unavailable in the captive portal. */ }
 let timer;
 function notify(text){
@@ -193,8 +210,9 @@ $('config').onsubmit=event=>{
   const value = Number('0x'+key.hex);
   if (!key.name || !(value < 2**key.bits) ||
       (key.protocol==='RC5' && value<0x2000) ||
-      (key.protocol==='RC6' && value>=0x20000)) {
-    $('warning').textContent='Check the label and code. RC5: start bit required, RC6: mode 0.';
+      (key.protocol==='RC6' && value>=0x20000) ||
+      (key.protocol==='TDC' && (key.bits!==18 || value<0x20000))) {
+    $('warning').textContent='Check the label and code. RC5: start bit required; RC6: mode 0; TDC: 18-bit frame and start bit required.';
     return;
   }
   keys[i]=key;

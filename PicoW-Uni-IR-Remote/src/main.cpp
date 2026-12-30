@@ -150,6 +150,7 @@ bool sendIR(const String& protocol, const String& hex, int bits) {
     const bool sony = protocol == "Sony SIRC";
     const bool rc5 = protocol == "RC5";
     const bool rc6 = protocol == "RC6";
+    const bool tdc = protocol == "TDC";
 
     // Carrier (kHz), header mark/space, bit mark, zero/one spaces (us).
     struct Timing {
@@ -173,6 +174,8 @@ bool sendIR(const String& protocol, const String& hex, int bits) {
         // Manchester encoding handled by IRremote.
     } else if (rc6 && bits == 20 && (value >> 17) == 0) {
         // RC6 mode 0 only.
+    } else if (tdc && bits == 18 && (value & 0x20000)) {
+        // TDC-38: fixed start bit, followed by D:5, S:5, F:7, MSB first.
     } else return false;
 
     Serial.printf("IR TX %s %s (%d bits)\n", protocol.c_str(), hex.c_str(), bits);
@@ -182,6 +185,26 @@ bool sendIR(const String& protocol, const String& hex, int bits) {
         IrSender.sendRC5((value >> 6) & 31, command, 0, true);
     } else if (rc6) {
         IrSender.sendRC6((value >> 8) & 255, value & 255, 0, true);
+    } else if (tdc) {
+        uint16_t pulse[99];
+        int n = 0;
+        bool lastMark = false;
+        // TDC bits use 315 us half-bits: 1 is mark/space, 0 is space/mark.
+        for (int i = bits - 1; i >= 0; --i) {
+            const bool one = (value >> i) & 1;
+            for (int half = 0; half < 2; ++half) {
+                const bool mark = half == 0 ? one : !one;
+                if (n > 0 && mark == lastMark) {
+                    pulse[n - 1] += 315;
+                } else {
+                    pulse[n++] = 315;
+                    lastMark = mark;
+                }
+            }
+        }
+        IrSender.sendRaw(pulse, n, 38);
+        // Preserve the protocol's 89 ms space before a subsequent command.
+        delay(89);
     } else {
         uint16_t pulse[99];
         int n = 0;
