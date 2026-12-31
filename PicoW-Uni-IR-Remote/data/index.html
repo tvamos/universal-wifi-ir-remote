@@ -73,10 +73,12 @@ dialog{max-height:92dvh}
 <script>
 const $ = id => document.getElementById(id);
 const stbDefaults = [
-  {name:'STB_CH+',protocol:'TDC',hex:'26552',bits:18},
-  {name:'STB_CH−',protocol:'TDC',hex:'2655A',bits:18},
-  {name:'STB_OK',protocol:'TDC',hex:'2653C',bits:18},
-  {name:'STB_GUIDE',protocol:'TDC',hex:'2657C',bits:18},
+  {name:'STB_CH+',protocol:'TDC',hex:'26529',bits:18},
+  {name:'STB_CH−',protocol:'TDC',hex:'2652D',bits:18},
+  {name:'STB_OK',protocol:'TDC',hex:'2651E',bits:18},
+  {name:'STB_GUIDE',protocol:'TDC',hex:'2653E',bits:18},
+  {name:'STB_MUTE',protocol:'TDC',hex:'26552',bits:18},
+  {name:'STB_INFO',protocol:'TDC',hex:'2652E',bits:18},
 ];
 const names = ['ON/OFF','VOLUME +','VOLUME −','MUTE','SET MENU','▲ UP','▼ DOWN','◀ LEFT','RIGHT ▶','ENTER','TEST/RETURN','LEVEL','STRAIGHT/EFFECT','STEREO','STANDARD','NIGHT','EXTD SUR.'];
 // RX-SL80 service manual, p. 81, AMP column. NEC frames in MSB order.

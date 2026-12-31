@@ -31,9 +31,9 @@ its own access point for setup.
 
 ## Current Features
 
-- 21-button, responsive web remote
+- 23-button, responsive web remote
 - Preconfigured Yamaha RX-SL80 NEC commands
-- Four preconfigured TDC set-top box commands
+- Six preconfigured TDC set-top box commands
 - Custom button labels and IR codes
 - Browser-local persistent button configuration
 - NEC, NEC2, Samsung, Sony SIRC, RC5, RC6, Panasonic Kaseikyo, JVC, LG, and
@@ -156,8 +156,8 @@ selected frame.
 
 ### TDC set-top box commands
 
-The first four buttons are `STB_CH+`, `STB_CH−`, `STB_OK`, and `STB_GUIDE`.
-Their defaults come from the
+The preconfigured buttons are `STB_CH+`, `STB_CH−`, `STB_OK`, `STB_GUIDE`,
+`STB_MUTE`, and `STB_INFO`. Their defaults come from the
 [Cisco ISB 2201 JP1 upgrade](https://cdn.jsdelivr.net/gh/hifiremote/deviceupgrades@main/DVR_PVR/Cisco%20ISB%202201.rmdu).
 That upgrade identifies protocol PID `01 EE` as TDC, with
 `ProtocolParms=0 6 10` (TDC-38, device 6, subdevice 10). Its `Function.hex`
@@ -168,10 +168,12 @@ function, MSB first: `0x20000 | (6 << 12) | (10 << 7) | function`.
 
 | Button | Function field | Full 18-bit frame |
 |---|---:|---:|
-| STB_CH+ | `0x52` | `0x26552` |
-| STB_CH− | `0x5A` | `0x2655A` |
-| STB_OK | `0x3C` | `0x2653C` |
-| STB_GUIDE | `0x7C` | `0x2657C` |
+| STB_CH+ | `0x29` | `0x26529` |
+| STB_CH− | `0x2D` | `0x2652D` |
+| STB_OK | `0x1E` | `0x2651E` |
+| STB_GUIDE | `0x3E` | `0x2653E` |
+| STB_MUTE | `0x52` | `0x26552` |
+| STB_INFO | `0x2E` | `0x2652E` |
 
 The TDC-38 reference specifies a 38 kHz carrier, 315 µs timing units, a
 fixed `1,-1` start bit, and data bits encoded as mark/space for 1 and
