@@ -2,7 +2,7 @@
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>RX-SL80 · Pico W IR</title>
+<title>Universal IR Remote</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:radial-gradient(ellipse at top,#222e3b,#0d1218 76%) fixed;color:#f5f7fc;font:15px system-ui}
@@ -12,11 +12,11 @@ small{font:11px monospace;color:#9daeba;letter-spacing:1px}
 button,input,select{font:inherit;color:inherit;background:#303b48;border:1px solid #ffffff20;border-radius:8px;padding:0 6px}
 button{cursor:pointer;touch-action:manipulation;font-weight:600;letter-spacing:.5px}
 header button{height:34px;font-size:12px}
-#keys{display:grid;grid-template-rows:repeat(21,minmax(20px,1fr));gap:4px;padding-bottom:4px}
-#keys button{width:100%;font-size:clamp(13px,1.9dvh,17px)}
-#keys button:first-child,#keys button:nth-child(5){background:#af353f}
-#keys button:nth-child(n+2):nth-child(-n+3),#keys button:nth-child(n+6):nth-child(-n+8){background:#205888}
-#keys button:nth-child(4),#keys button:nth-child(n+17){background:#17604f}
+#keys{display:grid;grid-template-rows:repeat(var(--key-rows),minmax(0,1fr));gap:4px;padding-bottom:4px}
+#keys button{width:100%;height:100%;min-height:0;font-size:clamp(13px,1.9dvh,17px)}
+#keys button.device-tv{background:#205888}
+#keys button.device-stb{background:#17604f}
+#keys button.device-yamaha{background:#d5ad35;color:#211a08}
 button:active{filter:brightness(1.5)}
 dialog{background:#1b222a;color:white;border:1px solid #435160;border-radius:14px;width:min(94%,340px)}
 dialog::backdrop{background:#000a}
@@ -38,12 +38,12 @@ dialog{max-height:92dvh}
 #wifiStatus{display:block;color:#9cddcc;font-size:13px;min-height:18px;margin-top:8px}
 #wifiStatus:empty::after{content:""}
 @media(max-height:700px){
-  #keys{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:repeat(11,minmax(26px,1fr))}
+  #keys{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 </style>
 <main>
 <header>
-  <div id="info"><strong>YAMAHA RX-SL80</strong>
+  <div id="info"><strong>Universal IR Remote</strong>
     <output id="message" aria-live="polite"></output>
   </div>
   <button id="edit">Settings</button>
@@ -72,14 +72,26 @@ dialog{max-height:92dvh}
 </dialog>
 <script>
 const $ = id => document.getElementById(id);
+const tvDefaults = [
+  {name:'TV_POWER',protocol:'NEC',hex:'20DF10EF',bits:32},
+  {name:'TV_VOL+',protocol:'NEC',hex:'20DF40BF',bits:32},
+  {name:'TV_MUTE',protocol:'NEC',hex:'20DF906F',bits:32},
+  {name:'TV_VOL-',protocol:'NEC',hex:'20DFC03F',bits:32},
+  {name:'HDMI1',protocol:'NEC',hex:'20DF738C',bits:32},
+  {name:'HDMI2',protocol:'NEC',hex:'20DF33CC',bits:32},
+  {name:'HDMI3',protocol:'NEC',hex:'20DF9768',bits:32},
+  {name:'HDMI4',protocol:'NEC',hex:'20DF5BA4',bits:32},
+  {name:'NETFLIX',protocol:'NEC',hex:'20DF6A95',bits:32},
+  {name:'1-YOUTUBE',protocol:'NEC',hex:'20DF8877',bits:32,action:'youtube-hold'},
+].map(key=>({...key,device:'tv'}));
 const stbDefaults = [
-  {name:'STB_CH+',protocol:'TDC',hex:'26529',bits:18},
   {name:'STB_CH−',protocol:'TDC',hex:'2652D',bits:18},
+  {name:'STB_CH+',protocol:'TDC',hex:'26529',bits:18},
   {name:'STB_OK',protocol:'TDC',hex:'2651E',bits:18},
   {name:'STB_GUIDE',protocol:'TDC',hex:'2653E',bits:18},
   {name:'STB_MUTE',protocol:'TDC',hex:'26552',bits:18},
   {name:'STB_INFO',protocol:'TDC',hex:'2652E',bits:18},
-];
+].map(key=>({...key,device:'stb'}));
 const names = ['ON/OFF','VOLUME +','VOLUME −','MUTE','SET MENU','▲ UP','▼ DOWN','◀ LEFT','RIGHT ▶','ENTER','TEST/RETURN','LEVEL','STRAIGHT/EFFECT','STEREO','STANDARD','NIGHT','EXTD SUR.'];
 // RX-SL80 service manual, p. 81, AMP column. NEC frames in MSB order.
 const codes = [
@@ -103,24 +115,51 @@ const codes = [
 ];
 const lengths = {NEC:32,NEC2:32,Samsung:32,'Sony SIRC':12,RC5:14,RC6:20,'Panasonic Kaseikyo':48,JVC:16,LG:28,TDC:18};
 const storageKey = 'pico-ir-v1';
+const buttonOrderKey = 'pico-ir-tv-button-order';
 const legacyButtonCount = 17;
+const previousStbButtonCount = 4;
 const defaults = [
+  ...tvDefaults,
   ...stbDefaults,
-  ...names.map((name,i)=>({name,protocol:'NEC',hex:codes[i],bits:32}))
+  ...names.map((name,i)=>({name,protocol:'NEC',hex:codes[i],bits:32,device:'yamaha'}))
 ];
 let keys = defaults.slice();
+function savedIndexFor(index,savedCount) {
+  if (savedCount===legacyButtonCount)
+    return index-tvDefaults.length-stbDefaults.length;
+  if (savedCount===legacyButtonCount+previousStbButtonCount) {
+    if (index>=tvDefaults.length && index<tvDefaults.length+previousStbButtonCount)
+      return index-tvDefaults.length;
+    if (index>=tvDefaults.length+stbDefaults.length)
+      return index-tvDefaults.length-(stbDefaults.length-previousStbButtonCount);
+    return -1;
+  }
+  if (savedCount===legacyButtonCount+stbDefaults.length)
+    return index-tvDefaults.length;
+  return index;
+}
 try {
   const saved = JSON.parse(localStorage.getItem(storageKey));
   if (Array.isArray(saved)) {
-    const migratingLegacy = saved.length === legacyButtonCount;
+    let migrating = saved.length !== defaults.length;
+    const buttonOrderVersion = Number(localStorage.getItem(buttonOrderKey)) || 0;
     keys = defaults.map((d,i)=>{
-      const oldIndex = migratingLegacy ? i - stbDefaults.length : i;
+      const oldIndex = savedIndexFor(i,saved.length);
       const old = oldIndex >= 0 ? saved[oldIndex] : null;
       if (!old || !old.hex) return d;
-      return old;
+      return {...d,...old};
     });
-    if (migratingLegacy) localStorage.setItem(storageKey,JSON.stringify(keys));
+    if (saved.length===defaults.length) {
+      if (buttonOrderVersion<2) [keys[2],keys[3]]=[keys[3],keys[2]];
+      if (buttonOrderVersion<3) [keys[10],keys[11]]=[keys[11],keys[10]];
+      if (buttonOrderVersion<3) migrating = true;
+    } else if (saved.length===legacyButtonCount+previousStbButtonCount ||
+               saved.length===legacyButtonCount+stbDefaults.length) {
+      [keys[10],keys[11]]=[keys[11],keys[10]];
+    }
+    if (migrating) localStorage.setItem(storageKey,JSON.stringify(keys));
   }
+  localStorage.setItem(buttonOrderKey,'3');
 } catch { /* Storage may be unavailable in the captive portal. */ }
 let timer;
 function notify(text){
@@ -135,7 +174,8 @@ async function send(key) {
   const body = new URLSearchParams({
     protocol: key.protocol,
     hex: key.hex,
-    bits: String(key.bits)
+    bits: String(key.bits),
+    hold: key.action === 'youtube-hold' ? '1' : ''
   });
 
   try {
@@ -156,11 +196,18 @@ function render(){
   keys.forEach((key,i)=>{
     const button=document.createElement('button');
     button.textContent=key.name;
+    if(key.device) button.classList.add('device-'+key.device);
     button.onclick=()=>send(key);
     $('keys').append(button);
     $('slot').add(new Option((i+1)+'. '+key.name,i));
   });
+  updateGridRows();
 }
+function updateGridRows() {
+  const columns=matchMedia('(max-height:700px)').matches ? 2 : 1;
+  $('keys').style.setProperty('--key-rows',Math.ceil(keys.length/columns));
+}
+window.addEventListener('resize',updateGridRows);
 for(const protocol of Object.keys(lengths)) $('protocol').add(new Option(protocol,protocol));
 function setBits(bits) {
   const p = $('protocol').value;
@@ -208,7 +255,7 @@ $('wifiConnect').onclick=async()=>{
 $('config').onsubmit=event=>{
   event.preventDefault();
   const i=$('slot').value;
-  const key={name:$('caption').value.trim(),protocol:$('protocol').value,hex:$('hex').value.toUpperCase(),bits:Number($('bits').value)};
+  const key={...keys[i],name:$('caption').value.trim(),protocol:$('protocol').value,hex:$('hex').value.toUpperCase(),bits:Number($('bits').value)};
   const value = Number('0x'+key.hex);
   if (!key.name || !(value < 2**key.bits) ||
       (key.protocol==='RC5' && value<0x2000) ||

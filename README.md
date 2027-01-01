@@ -31,9 +31,11 @@ its own access point for setup.
 
 ## Current Features
 
-- 23-button, responsive web remote
+- 33-button, responsive web remote
+- Ten preconfigured LG TV NEC commands
 - Preconfigured Yamaha RX-SL80 NEC commands
 - Six preconfigured TDC set-top box commands
+- Device-specific button colors: blue for TV, green for set-top box, and yellow for Yamaha
 - Custom button labels and IR codes
 - Browser-local persistent button configuration
 - NEC, NEC2, Samsung, Sony SIRC, RC5, RC6, Panasonic Kaseikyo, JVC, LG, and
@@ -144,15 +146,41 @@ Once connected to your Wi-Fi network, open <http://ir-remote.local/> or use the
 Pico W's IP address shown in the serial console. If Wi-Fi is lost, the device
 retries the saved network every 60 seconds without starting the access point.
 
-The default UI is in English and includes Yamaha RX-SL80 codes.
+The English-language web interface is titled **Universal IR Remote** and
+includes ten LG TV NEC commands, six Cisco ISB2201 TDC commands, and 17 Yamaha
+RX-SL80 NEC commands, in that device order. TV buttons are blue, set-top box
+buttons are green, and Yamaha buttons are yellow.
 Open **Settings** to change a button label, protocol, HEX code, and bit
 length. The configuration is stored in browser `localStorage`, so it remains
 available after a reload but is not shared between browsers or devices.
+Button-order updates preserve existing saved button configurations.
 
 For HEX codes, enter the complete frame in transmission order, most significant
 bit first, without `0x`. The web interface enforces each protocol's supported
 bit length. Firmware validation also rejects values that do not fit in the
 selected frame.
+
+### LG TV commands
+
+The TV buttons use NEC protocol with 32-bit frames:
+
+| Button | Frame |
+|---|---:|
+| TV_POWER | `0x20DF10EF` |
+| TV_VOL+ | `0x20DF40BF` |
+| TV_MUTE | `0x20DF906F` |
+| TV_VOL- | `0x20DFC03F` |
+| HDMI1 | `0x20DF738C` |
+| HDMI2 | `0x20DF33CC` |
+| HDMI3 | `0x20DF9768` |
+| HDMI4 | `0x20DF5BA4` |
+| NETFLIX | `0x20DF6A95` |
+| 1-YOUTUBE | `0x20DF8877` |
+
+Tapping `1-YOUTUBE` simulates holding the TV's number 1 button for two
+seconds, sending the initial NEC frame followed by standard NEC repeat frames
+at approximately 110 ms intervals. The duration is configurable with the
+`YOUTUBE_HOLD_DURATION_MS` firmware constant.
 
 ### TDC set-top box commands
 
@@ -168,8 +196,8 @@ function, MSB first: `0x20000 | (6 << 12) | (10 << 7) | function`.
 
 | Button | Function field | Full 18-bit frame |
 |---|---:|---:|
-| STB_CH+ | `0x29` | `0x26529` |
 | STB_CH− | `0x2D` | `0x2652D` |
+| STB_CH+ | `0x29` | `0x26529` |
 | STB_OK | `0x1E` | `0x2651E` |
 | STB_GUIDE | `0x3E` | `0x2653E` |
 | STB_MUTE | `0x52` | `0x26552` |
@@ -179,8 +207,8 @@ The TDC-38 reference specifies a 38 kHz carrier, 315 µs timing units, a
 fixed `1,-1` start bit, and data bits encoded as mark/space for 1 and
 space/mark for 0. Its repeat sequence retransmits the whole frame after an
 89 ms space. The JP1 PID `01 EE` entry is specifically the no-repeat executor;
-this interface sends one complete frame per button tap and does not implement
-hold-to-repeat. See the
+the interface sends one complete TDC frame per button tap and does not
+implement hold-to-repeat for the set-top box commands. See the
 [JP1 TDC executor definition](https://github.com/nandub/RemoteMaster/blob/master/km/protocols.ini)
 and the
 [TDC-38 IRP definition](https://github.com/bengtmartensson/IrpTransmogrifier/blob/master/src/main/resources/IrpProtocols.xml).

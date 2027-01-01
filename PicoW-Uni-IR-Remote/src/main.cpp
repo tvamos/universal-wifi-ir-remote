@@ -13,6 +13,8 @@ WebServer server(80);
 #include <IRremote.hpp>
 
 constexpr uint8_t BUTTON_PIN = 17;
+constexpr uint32_t YOUTUBE_HOLD_DURATION_MS = 2000;
+constexpr uint32_t NEC_REPEAT_INTERVAL_MS = 110;
 
 DNSServer dnsServer;
 const char* apSsid = "PicoW-IR-Remote";
@@ -25,6 +27,9 @@ bool haveSavedCredentials = false;
 bool accessPointActive = false;
 bool mdnsActive = false;
 uint32_t lastReconnectAttempt = 0;
+bool youtubeHoldActive = false;
+uint32_t youtubeHoldStartedAt = 0;
+uint32_t nextNecRepeatAt = 0;
 
 void stopMDNS() {
     if (mdnsActive) {
@@ -233,6 +238,30 @@ bool sendIR(const String& protocol, const String& hex, int bits) {
     return true;
 }
 
+void sendNecRepeatFrame() {
+    uint16_t pulse[] = {9000, 2250, 560};
+    digitalWrite(LED_BUILTIN, HIGH);
+    IrSender.sendRaw(pulse, 3, 38);
+    digitalWrite(LED_BUILTIN, LOW);
+}
+
+void processYoutubeHold() {
+    if (!youtubeHoldActive) return;
+
+    const uint32_t now = millis();
+    if (now - youtubeHoldStartedAt >= YOUTUBE_HOLD_DURATION_MS) {
+        youtubeHoldActive = false;
+        return;
+    }
+
+    if (static_cast<int32_t>(now - nextNecRepeatAt) >= 0) {
+        nextNecRepeatAt += NEC_REPEAT_INTERVAL_MS;
+        sendNecRepeatFrame();
+        if (static_cast<int32_t>(millis() - nextNecRepeatAt) >= 0)
+            nextNecRepeatAt = millis() + NEC_REPEAT_INTERVAL_MS;
+    }
+}
+
 
 void setup() {
     Serial.begin(115200);
@@ -309,12 +338,26 @@ void setup() {
 
     server.on("/send", HTTP_POST, []() {
         String bits = server.arg("bits");
-        if (bits.length() == 2 && isDigit(bits[0]) && isDigit(bits[1]) &&
-            sendIR(server.arg("protocol"), server.arg("hex"), bits.toInt())) {
-            server.send(200, "text/plain", "OK");
-        } else {
+        const String protocol = server.arg("protocol");
+        const int bitCount = bits.toInt();
+        if (bits.length() != 2 || !isDigit(bits[0]) || !isDigit(bits[1])) {
             server.send(400, "text/plain", "Invalid IR parameters");
+            return;
         }
+
+        const uint32_t sendStartedAt = millis();
+        if (!sendIR(protocol, server.arg("hex"), bitCount)) {
+            server.send(400, "text/plain", "Invalid IR parameters");
+            return;
+        }
+
+        youtubeHoldActive = false;
+        if (server.arg("hold") == "1" && protocol == "NEC" && bitCount == 32) {
+            youtubeHoldStartedAt = sendStartedAt;
+            nextNecRepeatAt = youtubeHoldStartedAt + NEC_REPEAT_INTERVAL_MS;
+            youtubeHoldActive = true;
+        }
+        server.send(200, "text/plain", "OK");
     });
 
     server.onNotFound([]() {
@@ -346,6 +389,7 @@ void loop() {
 
     if (accessPointActive) dnsServer.processNextRequest();
     server.handleClient();
+    processYoutubeHold();
     if (mdnsActive) MDNS.update();
 
     if (!accessPointActive && haveSavedCredentials &&
